@@ -1,0 +1,242 @@
+# Dynatrace DQL – Production Monitoring & Troubleshooting
+
+## 1. Introduction
+
+This repository contains practical Dynatrace Query Language (DQL) examples for real-world DevOps, CloudOps, and Site Reliability Engineering (SRE) operations.
+
+The objective is to use Dynatrace Grail and DQL to monitor Linux servers, Kubernetes clusters, application logs, infrastructure resources, and production incidents.
+
+## 2. Basic DQL Syntax
+
+```sql
+fetch logs
+| filter <condition>
+| summarize <aggregations>
+| sort <field>
+| limit <number>
+```
+
+## 3. Application Log Monitoring
+
+### 3.1 Find Error Logs
+```sql
+fetch logs
+| filter contains(content, "error") or status == "ERROR"
+| fields timestamp, content, service.name
+| sort timestamp desc
+| limit 100
+```
+
+### 3.2 Count Logs by HTTP Status Code
+```sql
+fetch logs
+| parse content, "LD '\"statusCode\":' INT:statusCode"
+| summarize count() by statusCode
+```
+
+### 3.3 Detect Failed Request Spikes
+```sql
+fetch logs
+| filter contains(content, "failed")
+| summarize count() by bin(timestamp, 5m)
+```
+
+### 3.4 Monitor a Specific Microservice
+```sql
+fetch logs
+| filter service.name == "paymentService"
+| summarize count() by bin(timestamp, 10m), service.name
+```
+
+### 3.5 Extract Custom Log Fields
+```sql
+fetch logs
+| parse content, "LD 'user=' STRING:userId"
+| summarize count() by userId
+| sort count() desc
+```
+
+### 3.6 Find HTTP 500 and 503 Errors
+```sql
+fetch logs
+| filter contains(content, "500") or contains(content, "503")
+| fields timestamp, content, service.name
+| sort timestamp desc
+| limit 100
+```
+
+### 3.7 Find Application Timeout Exceptions
+```sql
+fetch logs
+| filter contains(content, "TimeoutException") or contains(content, "Read timed out")
+| fields timestamp, content, service.name
+| sort timestamp desc
+```
+
+### 3.8 Identify Database Connection Errors
+```sql
+fetch logs
+| filter contains(content, "Connection refused") or contains(content, "Connection timeout")
+| fields timestamp, content, service.name
+| sort timestamp desc
+```
+
+## 4. Linux Server Monitoring
+
+### 4.1 Identify Servers with High CPU Usage
+```sql
+timeseries cpu_usage = avg(dt.host.cpu.usage), by: {dt.entity.host}
+| fieldsAdd host_name = entityName(dt.entity.host)
+| fieldsAdd avg_cpu = arrayAvg(cpu_usage)
+| filter avg_cpu > 80
+| sort avg_cpu desc
+```
+
+### 4.2 Identify Top 10 CPU-Consuming Servers
+```sql
+timeseries cpu_usage = avg(dt.host.cpu.usage, scalar:true), by: {dt.entity.host}
+| fieldsAdd host_name = entityName(dt.entity.host)
+| sort cpu_usage desc
+| limit 10
+```
+
+### 4.3 Monitor CPU Usage Trends
+```sql
+timeseries cpu_usage = avg(dt.host.cpu.usage), by: {dt.entity.host}, interval: 5m
+```
+
+### 4.4 Identify High Memory-Consuming Servers
+```sql
+timeseries memory_usage = avg(dt.host.mem.usage, scalar:true), by: {dt.entity.host}
+| fieldsAdd host_name = entityName(dt.entity.host)
+| sort memory_usage desc
+| limit 10
+```
+
+### 4.5 Monitor Memory Usage Trends
+```sql
+timeseries memory_usage = avg(dt.host.mem.usage), by: {dt.entity.host}, interval: 5m
+```
+
+### 4.6 Identify High CPU I/O Wait
+```sql
+timeseries io_wait = avg(dt.host.cpu.iowait), by: {dt.entity.host}
+| fieldsAdd host_name = entityName(dt.entity.host)
+| sort arrayAvg(io_wait) desc
+| limit 10
+```
+
+### 4.7 Identify High Disk Read Activity
+```sql
+timeseries disk_read = sum(dt.host.disk.bytes_read, scalar:true), by: {dt.entity.host}
+| fieldsAdd host_name = entityName(dt.entity.host)
+| sort disk_read desc
+| limit 10
+```
+
+## 5. Kubernetes Production Monitoring
+
+### 5.1 Identify Containers with High CPU Usage
+```sql
+timeseries {
+    cpu_usage = avg(dt.kubernetes.container.cpu_usage),
+    cpu_limit = max(dt.kubernetes.container.limits_cpu)
+}, by: {k8s.namespace.name, k8s.workload.name}
+```
+
+### 5.2 Monitor Container Memory Usage
+```sql
+timeseries {
+    memory_usage = avg(dt.kubernetes.container.memory_working_set),
+    memory_limit = max(dt.kubernetes.container.limits_memory)
+}, by: {k8s.namespace.name, k8s.workload.name}
+```
+
+### 5.3 Detect Container Restarts
+```sql
+timeseries restarts = sum(dt.kubernetes.container.restarts, rollup:avg), by: {k8s.namespace.name, k8s.workload.name}
+```
+
+### 5.4 Detect Kubernetes OOM Kills
+```sql
+timeseries oom_kills = sum(dt.kubernetes.container.oom_kills, rollup:avg), by: {k8s.namespace.name, k8s.workload.name}
+```
+
+### 5.5 Monitor Pods in Pending State
+```sql
+timeseries pending_pods = sum(dt.kubernetes.pods, rollup:avg), filter: {pod_phase == "Pending"}, by: {k8s.namespace.name, k8s.workload.name}
+```
+
+### 5.6 Monitor Kubernetes Node Readiness
+```sql
+timeseries node_issues = sum(dt.kubernetes.node.conditions, rollup:avg), by: {k8s.node.name}
+```
+
+### 5.7 Monitor Kubernetes Disk Pressure
+```sql
+timeseries disk_pressure = sum(dt.kubernetes.node.conditions, rollup:avg), by: {k8s.node.name}
+```
+
+### 5.8 Monitor Container CPU Throttling
+```sql
+timeseries throttled = sum(dt.kubernetes.container.cpu_throttled, rollup:avg), by: {k8s.namespace.name, k8s.workload.name}
+```
+
+## 6. Production Incident Monitoring
+
+### Scenario 1: CPU Utilization Reaches 95%
+- Identify the affected Linux server.
+- Find the top CPU-consuming hosts.
+- Check CPU usage trends.
+- Investigate application processes and recent deployments.
+
+### Scenario 2: Memory Utilization Reaches 90%
+- Identify high-memory servers.
+- Check memory usage trends.
+- Investigate memory leaks and swapping.
+- Check for OOM events.
+
+### Scenario 3: Kubernetes Pods Restart Frequently
+- Identify the affected namespace and workload.
+- Check container restart counts.
+- Investigate OOMKilled events.
+- Check readiness and liveness probes.
+- Review container resource limits.
+
+### Scenario 4: Application Returns HTTP 503
+- Identify the affected microservice.
+- Check application error logs.
+- Investigate backend availability.
+- Check database connectivity and API timeouts.
+
+### Scenario 5: Production Disk Space Is Almost Full
+- Identify the affected server.
+- Investigate filesystem utilization.
+- Check log file growth.
+- Identify large directories and files.
+- Investigate whether log rotation is working.
+
+## 7. Production Alerting Thresholds
+
+| Metric | Example Threshold | Severity |
+|---|---|---|
+| CPU Usage | Above 80% | Warning |
+| CPU Usage | Above 90% | Critical |
+| Memory Usage | Above 85% | Warning |
+| Memory Usage | Above 95% | Critical |
+| Disk Usage | Above 85% | Warning |
+| Container Restarts | Repeated increases | Warning |
+| OOM Kills | Greater than 0 | Critical |
+| HTTP 5xx Errors | Sudden increase | Warning |
+| Kubernetes Node | Not Ready | Critical |
+
+These are example thresholds. Tune them according to production workload baselines.
+
+## 8. Validate Available Metrics in Dynatrace
+
+```sql
+load "/dt/platform/metrics.metadata"
+| filter contains(metric.key, "cpu") or contains(metric.key, "memory")
+| fields metric.key, name, unit, dimensions
+| sort metric.key asc
+```
